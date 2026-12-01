@@ -65,6 +65,13 @@ std::unique_ptr<TopoDS_Shape> make_half_space(
     double ox, double oy, double oz,
     double nx, double ny, double nz);
 
+struct BoundaryVertex;
+struct BoundaryEdge;
+struct PlanarBoundaryFace;
+std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
+    rust::Slice<const BoundaryVertex> vertices, rust::Slice<const BoundaryEdge> edges,
+    rust::Slice<const PlanarBoundaryFace> faces);
+
 std::unique_ptr<TopoDS_Shape> make_box(
     double x1, double y1, double z1,
     double x2, double y2, double z2);

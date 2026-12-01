@@ -12,6 +12,22 @@ pub(crate) use streams::{rust_reader_read, rust_writer_write, stream_io, with_re
 #[allow(clippy::too_many_arguments)]
 #[cxx::bridge(namespace = "cadrum")]
 mod ffi_bridge {
+	struct BoundaryVertex {
+		point: [f64; 3],
+	}
+	struct BoundaryEdge {
+		start: u32,
+		end: u32,
+	}
+	struct PlanarBoundaryFace {
+		origin: [f64; 3],
+		normal: [f64; 3],
+		x_axis: [f64; 3],
+		reversed: bool,
+		// Signed one-based index of each oriented edge in traversal order.
+		wire: Vec<i32>,
+	}
+
 	struct ProfileSpanData {
 		source: u32,
 		first: f64,
@@ -234,6 +250,7 @@ mod ffi_bridge {
 
 		fn make_half_space(ox: f64, oy: f64, oz: f64, nx: f64, ny: f64, nz: f64) -> UniquePtr<TopoDS_Shape>;
 
+		fn materialize_planar_shell(vertices: &[BoundaryVertex], edges: &[BoundaryEdge], faces: &[PlanarBoundaryFace]) -> UniquePtr<TopoDS_Shape>;
 		fn make_box(x1: f64, y1: f64, z1: f64, x2: f64, y2: f64, z2: f64) -> UniquePtr<TopoDS_Shape>;
 
 		fn make_cylinder(px: f64, py: f64, pz: f64, dx: f64, dy: f64, dz: f64, radius: f64, height: f64) -> UniquePtr<TopoDS_Shape>;

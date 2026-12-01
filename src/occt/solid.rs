@@ -466,6 +466,12 @@ impl Solid {
 		))
 	}
 
+	/// Materializes an indexed, closed planar shell with one trimming wire per face.
+	pub fn from_planar_shell(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace]) -> Result<Self, Error> {
+		ffi::begin_operation();
+		Self::from_primitive_ffi(ffi::materialize_planar_shell(vertices, edges, faces), "materialize planar shell")
+	}
+
 	pub fn try_cube(corner0: DVec3, corner1: DVec3) -> Result<Self, Error> {
 		if !corner0.is_finite() || !corner1.is_finite() || (corner1 - corner0).abs().min_element() <= 0.0 {
 			return Err(Error::InvalidInput("box corners must be finite and differ on every axis".into()));

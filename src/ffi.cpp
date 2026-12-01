@@ -48,6 +48,8 @@
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Pnt2d.hxx>
+#include <Geom_Plane.hxx>
+#include <Geom_Line.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <GeomConvert.hxx>
@@ -330,6 +332,68 @@ std::unique_ptr<TopoDS_Shape> make_half_space(
         return std::make_unique<TopoDS_Shape>(maker.Solid());
     } catch (const Standard_Failure& failure) {
         record_standard_failure(__func__, "native", 7, failure);
+        return nullptr;
+    }
+}
+
+std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
+    rust::Slice<const BoundaryVertex> points, rust::Slice<const BoundaryEdge> segments,
+    rust::Slice<const PlanarBoundaryFace> faces)
+{
+    try {
+        BRep_Builder builder;
+        const double tolerance = Precision::Confusion();
+        const auto finite = [](const auto& xyz) {
+            return std::all_of(xyz.begin(), xyz.end(), [](double v) { return std::isfinite(v); });
+        };
+        std::vector<TopoDS_Vertex> vertices;
+        for (const auto& v : points) {
+            if (!finite(v.point)) return nullptr;
+            vertices.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(v.point[0], v.point[1], v.point[2])));
+        }
+        std::vector<TopoDS_Edge> edges;
+        for (const auto& segment : segments) {
+            if (segment.start >= vertices.size() || segment.end >= vertices.size()) return nullptr;
+            const auto& start = vertices[segment.start];
+            const auto& end = vertices[segment.end];
+            const gp_Pnt a = BRep_Tool::Pnt(start), b = BRep_Tool::Pnt(end);
+            TopoDS_Edge edge;
+            builder.MakeEdge(edge, new Geom_Line(a, gp_Dir(gp_Vec(a,b))), tolerance);
+            builder.Range(edge, 0, a.Distance(b));
+            builder.Add(edge, end.Reversed());
+            builder.Add(edge, start);
+            edges.push_back(edge);
+        }
+        TopoDS_Shell shell;
+        builder.MakeShell(shell);
+        for (const auto& patch : faces) {
+            if (!finite(patch.origin) || !finite(patch.normal) || !finite(patch.x_axis)
+                || patch.wire.size() < 3) return nullptr;
+            const gp_Ax3 frame(gp_Pnt(patch.origin[0], patch.origin[1], patch.origin[2]), gp_Dir(patch.normal[0], patch.normal[1], patch.normal[2]), gp_Dir(patch.x_axis[0], patch.x_axis[1], patch.x_axis[2]));
+            TopoDS_Face face;
+            builder.MakeFace(face, new Geom_Plane(frame), tolerance);
+            TopoDS_Wire wire;
+            builder.MakeWire(wire);
+            for (const int32_t use : patch.wire) {
+                const auto ordinal = static_cast<size_t>(std::abs(static_cast<int64_t>(use)));
+                if (ordinal == 0 || ordinal > edges.size()) return nullptr;
+                const auto& edge = edges[ordinal - 1];
+                BRepLib::BuildPCurveForEdgeOnPlane(edge, face);
+                builder.Add(wire, edge.Oriented(use < 0 ? TopAbs_REVERSED : TopAbs_FORWARD));
+            }
+            wire.Closed(true);
+            builder.Add(face, wire);
+            builder.Add(shell, face.Oriented(patch.reversed ? TopAbs_REVERSED : TopAbs_FORWARD));
+        }
+        if (faces.empty() || !BRep_Tool::IsClosed(shell)) return nullptr;
+        shell.Closed(true);
+        TopoDS_Solid solid;
+        builder.MakeSolid(solid);
+        builder.Add(solid, shell);
+        if (!BRepCheck_Analyzer(solid).IsValid()) return nullptr;
+        return std::make_unique<TopoDS_Shape>(solid);
+    } catch (const Standard_Failure& failure) {
+        record_standard_failure(__func__, "materialize planar shell", 7, failure);
         return nullptr;
     }
 }
