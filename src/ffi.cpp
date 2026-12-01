@@ -5373,11 +5373,13 @@ std::unique_ptr<TopoDS_Edge> make_bspline_edge(
 }
 
 std::unique_ptr<TopoDS_Edge> make_bspline_poles_edge(
-    rust::Slice<const double> coords, uint32_t degree, rust::Slice<const double> knots)
+    rust::Slice<const double> coords, uint32_t degree, rust::Slice<const double> knots,
+    rust::Slice<const double> weights)
 {
     if (degree < 1 || degree > 25 || coords.size() % 3 != 0
         || coords.size() / 3 <= degree || coords.size() / 3 > std::numeric_limits<int>::max()
         || knots.size() > std::numeric_limits<int>::max()
+        || (weights.size() != 0 && weights.size() != coords.size() / 3)
         || knots.size() != coords.size() / 3 + degree + 1) return nullptr;
     try {
         NCollection_Array1<gp_Pnt> poles(1, static_cast<int>(coords.size() / 3));
@@ -5402,7 +5404,18 @@ std::unique_ptr<TopoDS_Edge> make_bspline_poles_edge(
             native_knots.SetValue(i, values[i-1]);
             native_mults.SetValue(i, multiplicities[i-1]);
         }
-        Handle(Geom_BSplineCurve) curve = new Geom_BSplineCurve(poles, native_knots, native_mults, degree, false);
+        Handle(Geom_BSplineCurve) curve;
+        if (weights.size() == 0) {
+            curve = new Geom_BSplineCurve(poles, native_knots, native_mults, degree, false);
+        } else {
+            NCollection_Array1<double> native_weights(1, poles.Length());
+            for (int i = 1; i <= poles.Length(); ++i) {
+                double weight = weights[i-1];
+                if (!std::isfinite(weight) || weight <= 0.) return nullptr;
+                native_weights.SetValue(i, weight);
+            }
+            curve = new Geom_BSplineCurve(poles, native_weights, native_knots, native_mults, degree, false, false);
+        }
         BRepBuilderAPI_MakeEdge builder(curve);
         if (!builder.IsDone()) return nullptr;
         return std::make_unique<TopoDS_Edge>(builder.Edge());

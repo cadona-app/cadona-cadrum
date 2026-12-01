@@ -436,7 +436,8 @@ std::unique_ptr<TopoDS_Edge> make_bspline_edge(
     double ex, double ey, double ez);
 
 std::unique_ptr<TopoDS_Edge> make_bspline_poles_edge(
-    rust::Slice<const double> coords, uint32_t degree, rust::Slice<const double> knots);
+    rust::Slice<const double> coords, uint32_t degree, rust::Slice<const double> knots,
+    rust::Slice<const double> weights);
 
 // Edge query helpers.
 void edge_endpoints(const TopoDS_Edge& edge,

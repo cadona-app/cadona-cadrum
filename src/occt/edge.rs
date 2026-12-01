@@ -11,6 +11,18 @@ pub struct Edge {
 impl Edge {
 	/// Constructs an exact non-rational B-spline from poles and expanded knots, without fitting.
 	pub fn from_bspline_poles(poles: &[DVec3], degree: u32, knots: &[f64]) -> Result<Self, Error> {
+		Self::bspline_edge(poles, degree, knots, &[])
+	}
+
+	/// Preserves the positive homogeneous weights of an exact rational B-spline.
+	pub fn from_rational_bspline_poles(poles: &[DVec3], weights: &[f64], degree: u32, knots: &[f64]) -> Result<Self, Error> {
+		if weights.len() != poles.len() || weights.iter().any(|w| !w.is_finite() || *w <= 0.) {
+			return Err(Error::InvalidEdge("expected one positive finite weight per B-spline pole".into()));
+		}
+		Self::bspline_edge(poles, degree, knots, weights)
+	}
+
+	fn bspline_edge(poles: &[DVec3], degree: u32, knots: &[f64], weights: &[f64]) -> Result<Self, Error> {
 		let p = degree as usize;
 		let invalid = || Error::InvalidEdge("invalid B-spline poles, degree or expanded knots".into());
 		if !(1..=25).contains(&degree) || poles.len() <= p || poles.len() > i32::MAX as usize || knots.len() > i32::MAX as usize || knots.len() != poles.len() + p + 1 || poles.iter().any(|point| !point.is_finite()) || knots.iter().any(|value| !value.is_finite()) || knots.windows(2).any(|pair| pair[0] > pair[1]) || !(knots[knots.len() - 1] - knots[0]).is_finite() || knots[p] >= knots[poles.len()] {
@@ -29,7 +41,7 @@ impl Edge {
 		}
 		let coords = poles.iter().flat_map(|point| point.to_array()).collect::<Vec<_>>();
 		ffi::begin_operation();
-		Self::try_from_ffi(ffi::make_bspline_poles_edge(&coords, degree, knots), "B-spline edge construction failed".into()).map_err(|fallback| ffi::operation_error(fallback, "build exact bspline", "occt_build"))
+		Self::try_from_ffi(ffi::make_bspline_poles_edge(&coords, degree, knots, weights), "B-spline edge construction failed".into()).map_err(|fallback| ffi::operation_error(fallback, "build exact bspline", "occt_build"))
 	}
 
 	/// Wrap a FFI-returned `TopoDS_Edge` into `Result<Edge, Error>`, checking

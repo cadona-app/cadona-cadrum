@@ -56,3 +56,21 @@ fn malformed_bases_and_nonfinite_poles_fail_without_entering_occt() {
 	assert!(Edge::from_bspline_poles(&[DVec3::NAN, DVec3::ZERO], 1, &[0., 0., 1., 1.]).is_err());
 	assert!(Edge::from_bspline_poles(&poles()[..3], 1, &[0., 0., 0., 1., 1.]).is_err());
 }
+
+#[test]
+fn positive_weights_preserve_a_circular_arc_and_its_tangent() {
+	let poles = [DVec3::X, DVec3::new(1., 1., 0.), DVec3::Y];
+	let knots = [0., 0., 0., 1., 1., 1.];
+	let w = std::f64::consts::FRAC_1_SQRT_2;
+	let edge = Edge::from_rational_bspline_poles(&poles, &[1., w, 1.], 2, &knots).unwrap();
+	for i in 1..16 {
+		let angle = std::f64::consts::FRAC_PI_2 * f64::from(i) / 16.;
+		let expected = DVec3::new(angle.cos(), angle.sin(), 0.);
+		let (point, tangent) = edge.project(expected).unwrap();
+		assert!(point.distance(expected) < 1e-9, "{point:?} vs {expected:?}");
+		assert!(point.dot(tangent).abs() < 1e-9);
+	}
+	for weights in [vec![1.], vec![1., 0., 1.], vec![-1., w, 1.], vec![1., f64::NAN, 1.]] {
+		assert!(Edge::from_rational_bspline_poles(&poles, &weights, 2, &knots).is_err());
+	}
+}
