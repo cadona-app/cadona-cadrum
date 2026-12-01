@@ -379,15 +379,28 @@ std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
             builder.MakeFace(face, new Geom_Plane(frame), tolerance);
             TopoDS_Wire wire;
             builder.MakeWire(wire);
+            size_t wire_size = 0;
+            const auto finish_wire = [&]() {
+                if (wire_size < 3) return false;
+                wire.Closed(true);
+                builder.Add(face, wire);
+                return true;
+            };
             for (const int32_t use : patch.wire) {
+                if (use == 0) {
+                    if (!finish_wire()) return nullptr;
+                    builder.MakeWire(wire);
+                    wire_size = 0;
+                    continue;
+                }
                 const auto ordinal = static_cast<size_t>(std::abs(static_cast<int64_t>(use)));
-                if (ordinal == 0 || ordinal > edges.size()) return nullptr;
+                if (ordinal > edges.size()) return nullptr;
                 const auto& edge = edges[ordinal - 1];
                 BRepLib::BuildPCurveForEdgeOnPlane(edge, face);
                 builder.Add(wire, edge.Oriented(use < 0 ? TopAbs_REVERSED : TopAbs_FORWARD));
+                ++wire_size;
             }
-            wire.Closed(true);
-            builder.Add(face, wire);
+            if (!finish_wire()) return nullptr;
             builder.Add(shell, face.Oriented(patch.reversed ? TopAbs_REVERSED : TopAbs_FORWARD));
         }
         if (faces.empty() || !BRep_Tool::IsClosed(shell)) return nullptr;

@@ -466,7 +466,7 @@ impl Solid {
 		))
 	}
 
-	/// Materializes an indexed, closed planar shell with one trimming wire per face.
+	/// Materializes an indexed, closed planar shell with an outer trimming wire and optional inner wires on each face.
 	pub fn from_planar_shell(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace]) -> Result<Self, Error> {
 		Self::from_planar_shell_with_endpoint_order(vertices, edges, faces, ffi::BoundaryEndpointOrder::EndFirst)
 	}

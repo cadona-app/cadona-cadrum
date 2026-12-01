@@ -29,6 +29,7 @@ mod ffi_bridge {
 		x_axis: [f64; 3],
 		reversed: bool,
 		// Signed one-based edge indices in wire insertion order. The sign gives the orientation.
+		/// Signed one-based uses, with zero separating outer and inner wires.
 		wire: Vec<i32>,
 	}
 
