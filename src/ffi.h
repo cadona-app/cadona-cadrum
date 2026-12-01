@@ -67,10 +67,11 @@ std::unique_ptr<TopoDS_Shape> make_half_space(
 
 struct BoundaryVertex;
 struct BoundaryEdge;
+enum class BoundaryEndpointOrder : std::uint8_t;
 struct PlanarBoundaryFace;
 std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
     rust::Slice<const BoundaryVertex> vertices, rust::Slice<const BoundaryEdge> edges,
-    rust::Slice<const PlanarBoundaryFace> faces);
+    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints);
 
 std::unique_ptr<TopoDS_Shape> make_box(
     double x1, double y1, double z1,

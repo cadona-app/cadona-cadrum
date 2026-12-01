@@ -468,8 +468,13 @@ impl Solid {
 
 	/// Materializes an indexed, closed planar shell with one trimming wire per face.
 	pub fn from_planar_shell(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace]) -> Result<Self, Error> {
+		Self::from_planar_shell_with_endpoint_order(vertices, edges, faces, ffi::BoundaryEndpointOrder::EndFirst)
+	}
+
+	/// Preserves the endpoint enumeration used by the source feature's persistent references.
+	pub fn from_planar_shell_with_endpoint_order(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace], endpoints: ffi::BoundaryEndpointOrder) -> Result<Self, Error> {
 		ffi::begin_operation();
-		Self::from_primitive_ffi(ffi::materialize_planar_shell(vertices, edges, faces), "materialize planar shell")
+		Self::from_primitive_ffi(ffi::materialize_planar_shell(vertices, edges, faces, endpoints), "materialize planar shell")
 	}
 
 	pub fn try_cube(corner0: DVec3, corner1: DVec3) -> Result<Self, Error> {

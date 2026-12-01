@@ -338,7 +338,7 @@ std::unique_ptr<TopoDS_Shape> make_half_space(
 
 std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
     rust::Slice<const BoundaryVertex> points, rust::Slice<const BoundaryEdge> segments,
-    rust::Slice<const PlanarBoundaryFace> faces)
+    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints)
 {
     try {
         BRep_Builder builder;
@@ -360,8 +360,13 @@ std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
             TopoDS_Edge edge;
             builder.MakeEdge(edge, new Geom_Line(a, gp_Dir(gp_Vec(a,b))), tolerance);
             builder.Range(edge, 0, a.Distance(b));
-            builder.Add(edge, end.Reversed());
-            builder.Add(edge, start);
+            if (endpoints == BoundaryEndpointOrder::StartFirst) {
+                builder.Add(edge, start);
+                builder.Add(edge, end.Reversed());
+            } else {
+                builder.Add(edge, end.Reversed());
+                builder.Add(edge, start);
+            }
             edges.push_back(edge);
         }
         TopoDS_Shell shell;

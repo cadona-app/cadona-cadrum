@@ -15,6 +15,10 @@ mod ffi_bridge {
 	struct BoundaryVertex {
 		point: [f64; 3],
 	}
+	enum BoundaryEndpointOrder {
+		StartFirst,
+		EndFirst,
+	}
 	struct BoundaryEdge {
 		start: u32,
 		end: u32,
@@ -250,7 +254,7 @@ mod ffi_bridge {
 
 		fn make_half_space(ox: f64, oy: f64, oz: f64, nx: f64, ny: f64, nz: f64) -> UniquePtr<TopoDS_Shape>;
 
-		fn materialize_planar_shell(vertices: &[BoundaryVertex], edges: &[BoundaryEdge], faces: &[PlanarBoundaryFace]) -> UniquePtr<TopoDS_Shape>;
+		fn materialize_planar_shell(vertices: &[BoundaryVertex], edges: &[BoundaryEdge], faces: &[PlanarBoundaryFace], endpoints: BoundaryEndpointOrder) -> UniquePtr<TopoDS_Shape>;
 		fn make_box(x1: f64, y1: f64, z1: f64, x2: f64, y2: f64, z2: f64) -> UniquePtr<TopoDS_Shape>;
 
 		fn make_cylinder(px: f64, py: f64, pz: f64, dx: f64, dy: f64, dz: f64, radius: f64, height: f64) -> UniquePtr<TopoDS_Shape>;

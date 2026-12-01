@@ -15,7 +15,7 @@ pub use occt::{
 	face::Face,
 	profile::{PlanarProfileArrangement, PlanarProfileRegion, ProfileCurveSpan, ProfilePointLocation},
 	solid::{CurveGeometryKind, EdgeBlendKind, EdgeBlendSession, EdgeTopologyFacts, ExtrusionSession, FaceEditSession, FaceTopologyFacts, InputTopology, ResultTopology, ShellSession, Solid, SurfaceGeometryKind, SweepSession, TopologyDistance, TopologyHistory, TopologyKind, TopologyOccurrenceToken, TopologyQueryOptions, TopologyRelation, TopologyRelationKind, TopologySnapshot, ValidationReport, VertexTopologyFacts},
-	BoundaryEdge, BoundaryVertex, CancellationToken, PlanarBoundaryFace,
+	BoundaryEdge, BoundaryEndpointOrder, BoundaryVertex, CancellationToken, PlanarBoundaryFace,
 };
 pub(crate) mod traits;
 // wasm32: no-op WASI/`env` import shims (self-contained wasm). Kept alive by the
