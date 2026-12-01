@@ -69,9 +69,12 @@ struct BoundaryVertex;
 struct BoundaryEdge;
 enum class BoundaryEndpointOrder : std::uint8_t;
 struct PlanarBoundaryFace;
+struct PlanarShellData;
+struct BoundaryTolerances;
+PlanarShellData extract_planar_shell(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
     rust::Slice<const BoundaryVertex> vertices, rust::Slice<const BoundaryEdge> edges,
-    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints);
+    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints, const BoundaryTolerances& tolerances);
 
 std::unique_ptr<TopoDS_Shape> make_box(
     double x1, double y1, double z1,

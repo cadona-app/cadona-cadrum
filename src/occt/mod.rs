@@ -6,7 +6,7 @@ pub mod face;
 #[path = "../ffi.rs"]
 mod ffi;
 pub use ffi::CancellationToken;
-pub use ffi::{BoundaryEdge, BoundaryEndpointOrder, BoundaryVertex, PlanarBoundaryFace};
+pub use ffi::{BoundaryEdge, BoundaryEndpointOrder, BoundaryTolerances, BoundaryVertex, PlanarBoundaryFace, PlanarShellData};
 pub mod io;
 pub mod profile;
 pub mod solid;

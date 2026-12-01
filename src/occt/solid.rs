@@ -466,6 +466,17 @@ impl Solid {
 		))
 	}
 
+	/// Copies one validated solid containing only analytic planes and straight segments.
+	/// Unsupported curves, shells and endpoint orders leave the source untouched.
+	pub fn extract_planar_shell(&self) -> Result<Option<ffi::PlanarShellData>, Error> {
+		ffi::begin_operation();
+		let data = ffi::extract_planar_shell(&self.inner);
+		if data.failed {
+			return Err(ffi::operation_error(Error::TopologyQueryFailed, "extract planar shell", "planar_shell"));
+		}
+		Ok(data.supported.then_some(data))
+	}
+
 	/// Materializes an indexed, closed planar shell with an outer trimming wire and optional inner wires on each face.
 	pub fn from_planar_shell(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace]) -> Result<Self, Error> {
 		Self::from_planar_shell_with_endpoint_order(vertices, edges, faces, ffi::BoundaryEndpointOrder::EndFirst)
@@ -473,8 +484,13 @@ impl Solid {
 
 	/// Preserves the endpoint enumeration used by the source feature's persistent references.
 	pub fn from_planar_shell_with_endpoint_order(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace], endpoints: ffi::BoundaryEndpointOrder) -> Result<Self, Error> {
+		Self::from_planar_shell_with_tolerances(vertices, edges, faces, endpoints, &Default::default())
+	}
+
+	/// Preserves the tolerances of each occurrence read from an existing exact solid.
+	pub fn from_planar_shell_with_tolerances(vertices: &[ffi::BoundaryVertex], edges: &[ffi::BoundaryEdge], faces: &[ffi::PlanarBoundaryFace], endpoints: ffi::BoundaryEndpointOrder, tolerances: &ffi::BoundaryTolerances) -> Result<Self, Error> {
 		ffi::begin_operation();
-		Self::from_primitive_ffi(ffi::materialize_planar_shell(vertices, edges, faces, endpoints), "materialize planar shell")
+		Self::from_primitive_ffi(ffi::materialize_planar_shell(vertices, edges, faces, endpoints, tolerances), "materialize planar shell")
 	}
 
 	pub fn try_cube(corner0: DVec3, corner1: DVec3) -> Result<Self, Error> {

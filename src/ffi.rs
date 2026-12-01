@@ -33,6 +33,26 @@ mod ffi_bridge {
 		wire: Vec<i32>,
 	}
 
+	struct ExtractedPlanarFace {
+		patch: PlanarBoundaryFace,
+		connected: Vec<i32>,
+	}
+	#[derive(Default)]
+	struct BoundaryTolerances {
+		vertices: Vec<f64>,
+		edges: Vec<f64>,
+		faces: Vec<f64>,
+	}
+	struct PlanarShellData {
+		tolerances: BoundaryTolerances,
+		vertices: Vec<BoundaryVertex>,
+		edges: Vec<BoundaryEdge>,
+		faces: Vec<ExtractedPlanarFace>,
+		end_first: bool,
+		supported: bool,
+		failed: bool,
+	}
+
 	struct ProfileSpanData {
 		source: u32,
 		first: f64,
@@ -255,7 +275,8 @@ mod ffi_bridge {
 
 		fn make_half_space(ox: f64, oy: f64, oz: f64, nx: f64, ny: f64, nz: f64) -> UniquePtr<TopoDS_Shape>;
 
-		fn materialize_planar_shell(vertices: &[BoundaryVertex], edges: &[BoundaryEdge], faces: &[PlanarBoundaryFace], endpoints: BoundaryEndpointOrder) -> UniquePtr<TopoDS_Shape>;
+		fn extract_planar_shell(shape: &TopoDS_Shape) -> PlanarShellData;
+		fn materialize_planar_shell(vertices: &[BoundaryVertex], edges: &[BoundaryEdge], faces: &[PlanarBoundaryFace], endpoints: BoundaryEndpointOrder, tolerances: &BoundaryTolerances) -> UniquePtr<TopoDS_Shape>;
 		fn make_box(x1: f64, y1: f64, z1: f64, x2: f64, y2: f64, z2: f64) -> UniquePtr<TopoDS_Shape>;
 
 		fn make_cylinder(px: f64, py: f64, pz: f64, dx: f64, dy: f64, dz: f64, radius: f64, height: f64) -> UniquePtr<TopoDS_Shape>;

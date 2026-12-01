@@ -336,20 +336,122 @@ std::unique_ptr<TopoDS_Shape> make_half_space(
     }
 }
 
+PlanarShellData extract_planar_shell(const TopoDS_Shape& shape)
+{
+    try {
+        if (shape.ShapeType() != TopAbs_SOLID) return {};
+        TopExp_Explorer shells(shape, TopAbs_SHELL);
+        if (!shells.More()) return {};
+        if (!BRep_Tool::IsClosed(shells.Current())) return {};
+        shells.Next();
+        if (shells.More()) return {};
+
+        using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+        ShapeMap vertices, edges, faces;
+        TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+        TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+        TopExp::MapShapes(shape, TopAbs_FACE, faces);
+        if (vertices.IsEmpty() || edges.IsEmpty() || faces.IsEmpty()) return {};
+        PlanarShellData result{};
+        const auto xyz = [](const auto& p) -> std::array<double, 3> { return {p.X(), p.Y(), p.Z()}; };
+        for (int i = 1; i <= vertices.Extent(); ++i) {
+            const auto v = TopoDS::Vertex(vertices(i));
+            result.tolerances.vertices.push_back(BRep_Tool::Tolerance(v));
+            result.vertices.push_back(BoundaryVertex{xyz(BRep_Tool::Pnt(v))});
+        }
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            const auto edge = TopoDS::Edge(edges(i).Oriented(TopAbs_FORWARD));
+            if (BRep_Tool::Degenerated(edge)) return {};
+            result.tolerances.edges.push_back(BRep_Tool::Tolerance(edge));
+            BRepAdaptor_Curve curve(edge);
+            if (curve.GetType() != GeomAbs_Line) return {};
+            TopoDS_Vertex a, b;
+            TopExp::Vertices(edge, a, b);
+            ShapeMap children;
+            TopExp::MapShapes(edge, TopAbs_VERTEX, children);
+            if (a.IsNull() || b.IsNull() || a.IsSame(b) || children.Extent() != 2) return {};
+            if (curve.Value(curve.FirstParameter()).Distance(BRep_Tool::Pnt(a)) > 1.e-10
+                || curve.Value(curve.LastParameter()).Distance(BRep_Tool::Pnt(b)) > 1.e-10) return {};
+            const bool end_first = children(1).IsSame(b);
+            if (i > 1 && result.end_first != end_first) return {};
+            result.end_first = end_first;
+            result.edges.push_back(BoundaryEdge{static_cast<uint32_t>(vertices.FindIndex(a) - 1),
+                                                static_cast<uint32_t>(vertices.FindIndex(b) - 1)});
+        }
+        const auto signed_edge = [&](const TopoDS_Shape& e) {
+            const int ordinal = edges.FindIndex(e);
+            return e.Orientation() == TopAbs_REVERSED ? -ordinal : ordinal;
+        };
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const auto face = TopoDS::Face(faces(i).Oriented(TopAbs_FORWARD));
+            BRepAdaptor_Surface surface(face);
+            if (surface.GetType() != GeomAbs_Plane) return {};
+            result.tolerances.faces.push_back(BRep_Tool::Tolerance(face));
+            const auto frame = surface.Plane().Position();
+            if (!frame.Direct()) return {};
+            ExtractedPlanarFace out{};
+            out.patch.origin = xyz(frame.Location());
+            out.patch.normal = xyz(frame.Direction());
+            out.patch.x_axis = xyz(frame.XDirection());
+            out.patch.reversed = faces(i).Orientation() == TopAbs_REVERSED;
+            const auto outer = BRepTools::OuterWire(face);
+            for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More(); wires.Next()) {
+                const auto wire = TopoDS::Wire(wires.Current());
+                if (out.connected.empty()) {
+                    if (outer.IsNull() || !wire.IsSame(outer)) return {};
+                } else {
+                    out.connected.push_back(0);
+                    out.patch.wire.push_back(0);
+                }
+                size_t ordered = 0, indexed = 0;
+                for (BRepTools_WireExplorer e(wire, face); e.More(); e.Next()) {
+                    out.connected.push_back(signed_edge(e.Current()));
+                    ++ordered;
+                }
+                for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+                    out.patch.wire.push_back(signed_edge(e.Current()));
+                    ++indexed;
+                }
+                if (ordered < 3 || ordered != indexed) return {};
+            }
+            if (out.connected.empty()) return {};
+            result.faces.push_back(std::move(out));
+        }
+        if (!BRepCheck_Analyzer(shape).IsValid()) return {};
+        result.supported = true;
+        return result;
+    } catch (const Standard_Failure& failure) {
+        record_standard_failure(__func__, "extract planar shell", 7, failure);
+        PlanarShellData failed{};
+        failed.failed = true;
+        return failed;
+    }
+}
+
 std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
     rust::Slice<const BoundaryVertex> points, rust::Slice<const BoundaryEdge> segments,
-    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints)
+    rust::Slice<const PlanarBoundaryFace> faces, BoundaryEndpointOrder endpoints,
+    const BoundaryTolerances& tolerances)
 {
     try {
         BRep_Builder builder;
         const double tolerance = Precision::Confusion();
+        const auto valid_tolerances = [tolerance](const rust::Vec<double>& values, size_t count) {
+            return values.empty() || (values.size() == count && std::all_of(values.begin(), values.end(),
+                [tolerance](double value) { return std::isfinite(value) && value >= tolerance; }));
+        };
+        if (!valid_tolerances(tolerances.vertices, points.size()) ||
+            !valid_tolerances(tolerances.edges, segments.size()) ||
+            !valid_tolerances(tolerances.faces, faces.size())) return nullptr;
         const auto finite = [](const auto& xyz) {
             return std::all_of(xyz.begin(), xyz.end(), [](double v) { return std::isfinite(v); });
         };
         std::vector<TopoDS_Vertex> vertices;
         for (const auto& v : points) {
             if (!finite(v.point)) return nullptr;
-            vertices.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(v.point[0], v.point[1], v.point[2])));
+            TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(v.point[0], v.point[1], v.point[2]));
+            if (!tolerances.vertices.empty()) builder.UpdateVertex(vertex, tolerances.vertices[vertices.size()]);
+            vertices.push_back(vertex);
         }
         std::vector<TopoDS_Edge> edges;
         for (const auto& segment : segments) {
@@ -358,7 +460,8 @@ std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
             const auto& end = vertices[segment.end];
             const gp_Pnt a = BRep_Tool::Pnt(start), b = BRep_Tool::Pnt(end);
             TopoDS_Edge edge;
-            builder.MakeEdge(edge, new Geom_Line(a, gp_Dir(gp_Vec(a,b))), tolerance);
+            builder.MakeEdge(edge, new Geom_Line(a, gp_Dir(gp_Vec(a,b))),
+                tolerances.edges.empty() ? tolerance : tolerances.edges[edges.size()]);
             builder.Range(edge, 0, a.Distance(b));
             if (endpoints == BoundaryEndpointOrder::StartFirst) {
                 builder.Add(edge, start);
@@ -371,12 +474,15 @@ std::unique_ptr<TopoDS_Shape> materialize_planar_shell(
         }
         TopoDS_Shell shell;
         builder.MakeShell(shell);
+        size_t face_index = 0;
         for (const auto& patch : faces) {
             if (!finite(patch.origin) || !finite(patch.normal) || !finite(patch.x_axis)
                 || patch.wire.size() < 3) return nullptr;
             const gp_Ax3 frame(gp_Pnt(patch.origin[0], patch.origin[1], patch.origin[2]), gp_Dir(patch.normal[0], patch.normal[1], patch.normal[2]), gp_Dir(patch.x_axis[0], patch.x_axis[1], patch.x_axis[2]));
             TopoDS_Face face;
-            builder.MakeFace(face, new Geom_Plane(frame), tolerance);
+            builder.MakeFace(face, new Geom_Plane(frame),
+                tolerances.faces.empty() ? tolerance : tolerances.faces[face_index]);
+            ++face_index;
             TopoDS_Wire wire;
             builder.MakeWire(wire);
             size_t wire_size = 0;
