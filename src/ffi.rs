@@ -24,7 +24,7 @@ mod ffi_bridge {
 		normal: [f64; 3],
 		x_axis: [f64; 3],
 		reversed: bool,
-		// Signed one-based index of each oriented edge in traversal order.
+		// Signed one-based edge indices in wire insertion order. The sign gives the orientation.
 		wire: Vec<i32>,
 	}
 
