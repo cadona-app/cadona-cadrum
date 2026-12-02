@@ -79,14 +79,10 @@ fn main() {
 	link_occt_libraries(&occt_include, &occt_lib_dir, &target);
 }
 
-/// Derive the cargo target directory from `OUT_DIR`.
-///
-/// `OUT_DIR` layout:
-///   `<target_dir>/<profile>/build/<pkg>-<hash>/out`            (no `--target`)
-///   `<target_dir>/<triple>/<profile>/build/<pkg>-<hash>/out`   (with `--target`)
+/// Keep the OCCT cache above the profile, across Cargo's flat and split package-hash layouts.
 fn cargo_target_dir(target: &str) -> PathBuf {
 	let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-	let above_profile = out_dir.ancestors().nth(4).expect("unexpected OUT_DIR layout");
+	let above_profile = out_dir.ancestors().find(|p| p.file_name().is_some_and(|name| name == "build")).and_then(Path::parent).and_then(Path::parent).expect("expected a Cargo profile build directory in OUT_DIR");
 	if above_profile.file_name().is_some_and(|n| n == target) {
 		above_profile.parent().unwrap().to_path_buf()
 	} else {
