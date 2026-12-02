@@ -95,3 +95,30 @@ fn test_sphere_mass_properties_match_analytical() {
 	assert!(i.col(2).x.abs() < 1e-3);
 	assert!(i.col(2).y.abs() < 1e-3);
 }
+
+#[test]
+fn terminal_cylinder_pocket_retains_the_analytic_first_and_second_moments() {
+	use cadrum::Boolean;
+	let r: f64 = 3.;
+	let length = 30.;
+	let run = Solid::cylinder(r, length * DVec3::X).translate(-length * 0.5 * DVec3::X);
+	let branch = Solid::cylinder(r, 15. * DVec3::Z);
+	let parts = (Boolean::from(&run) - Boolean::from(&branch)).build_vec().unwrap();
+	assert_eq!(parts.len(), 1);
+	let part = &parts[0];
+	assert!(part.validate().unwrap().valid);
+	let stock = std::f64::consts::PI * r * r * length;
+	let volume = stock - 8. * r.powi(3) / 3.;
+	assert!((part.volume() - volume).abs() < EPS);
+	let center = -DVec3::Z * (3. * std::f64::consts::PI * r.powi(4) / (8. * volume));
+	assert!(part.center().distance(center) < EPS);
+	let transverse = stock * (3. * r * r + length * length) / 12.;
+	let expected = DVec3::new(stock * r * r / 2., transverse, transverse) - r.powi(5) * DVec3::new(56., 64., 56.) / 45.;
+	let inertia = part.inertia();
+	for i in 0..3 {
+		for j in 0..3 {
+			let want = if i == j { expected[i] } else { 0. };
+			assert!((inertia.col(i)[j] - want).abs() < 1e-4, "inertia[{i},{j}] = {}, expected {want}", inertia.col(i)[j]);
+		}
+	}
+}

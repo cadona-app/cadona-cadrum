@@ -157,6 +157,7 @@
 
 // --- C++ standard library ---
 #include <istream>
+#include <optional>
 #include <ostream>
 #include <sstream>
 #include <streambuf>
@@ -1877,18 +1878,46 @@ void shape_face_boundary_projection(const TopoDS_Shape& shape,
     }
 }
 
-// Gauss-Kronrod resolves closed conic/spline trims but is expensive at spherical poles.
 static double volume_properties(const TopoDS_Shape& shape, GProp_GProps& props,
     bool center = false, bool inertia = false)
 {
+    bool half_ellipse = false;
+    bool use_kronrod = false;
     for (TopExp_Explorer explorer(shape, TopAbs_EDGE); explorer.More(); explorer.Next()) {
         const TopoDS_Edge edge = TopoDS::Edge(explorer.Current());
-        if (!BRep_Tool::Degenerated(edge) && BRep_Tool::IsGeometric(edge)) {
-            const auto kind = BRepAdaptor_Curve(edge).GetType();
-            if (kind == GeomAbs_Ellipse || kind == GeomAbs_BSplineCurve || kind == GeomAbs_BezierCurve) {
-                return BRepGProp::VolumePropertiesGK(shape, props, 1.0e-9, false, true, center, inertia);
+        if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge)) continue;
+        const BRepAdaptor_Curve curve(edge);
+        const auto kind = curve.GetType();
+        if (kind == GeomAbs_BSplineCurve || kind == GeomAbs_BezierCurve
+            || (kind == GeomAbs_Ellipse && std::abs(curve.LastParameter() - curve.FirstParameter() - M_PI) > Precision::PConfusion())) {
+            use_kronrod = true;
+            break;
+        }
+        half_ellipse |= kind == GeomAbs_Ellipse;
+    }
+    if (half_ellipse && !use_kronrod) {
+        // Adaptive Gauss resolves half-ellipses at crossed cylinder walls. Kronrod can
+        // spend minutes subdividing cancelling contributions at a tangent pocket.
+        std::optional<gp_Dir> first_axis;
+        bool crossed_walls = false;
+        for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
+            const BRepAdaptor_Surface surface(TopoDS::Face(explorer.Current()));
+            if (surface.GetType() == GeomAbs_Plane) continue;
+            if (surface.GetType() != GeomAbs_Cylinder) {
+                use_kronrod = true;
+                break;
+            }
+            const auto axis = surface.Cylinder().Axis().Direction();
+            if (first_axis) {
+                crossed_walls |= !axis.IsParallel(*first_axis, Precision::Angular());
+            } else {
+                first_axis = axis;
             }
         }
+        use_kronrod |= !crossed_walls;
+    }
+    if (use_kronrod) {
+        return BRepGProp::VolumePropertiesGK(shape, props, 1.0e-9, false, true, center, inertia);
     }
     return BRepGProp::VolumeProperties(shape, props, 1.0e-9);
 }
