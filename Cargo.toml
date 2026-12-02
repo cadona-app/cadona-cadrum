@@ -27,12 +27,12 @@ pure = []
 test-support = []
 
 [dependencies]
-cxx = "1"
+cxx = "1.0.205"
 glam = { version = "0.33.12", features = ["std", "f64"] }
 # Pure-Rust 2D rasterizer used by Scene2D::write_png. Pulled in only with
 # the `png` feature; tiny-skia bundles its own PNG encoder so no separate
 # `png` crate dep is needed.
-tiny-skia = { version = "0.11", optional = true }
+tiny-skia = { version = "0.12.0", optional = true }
 spade = "2.15.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -40,20 +40,20 @@ rayon = "1.12.0"
 
 
 [build-dependencies]
-cxx-build = "1"
+cxx-build = "1.0.205"
 # download and extract prebuilt OCCT tarball
-minreq = { version = "2", features = ["https-rustls"] }
-libflate = "2"
-tar = "0.4"
-walkdir = "2"
+minreq = { version = "3.0.0", features = ["https-rustls"] }
+libflate = "2.3.2"
+tar = "0.4.46"
+walkdir = "2.5.1"
 # source feature only: build OCCT from upstream sources
-cmake = { version = "0.1", optional = true }
+cmake = { version = "0.1.58", optional = true }
 # source feature + CADRUM_BUNDLE_RUNTIME: query the target compiler for libstdc++.a path
-cc = "1"
+cc = "1.12.0"
 
 [dev-dependencies]
 # Used by examples/codegen.rs to parse traits.rs and rewrite marker regions.
-regex = "1"
+regex = "1.13.2"
 
 # Examples that depend on the `color` feature. Cargo will skip building these
 # under `--no-default-features`. Examples without a `[[example]]` entry
