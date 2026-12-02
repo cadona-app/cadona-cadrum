@@ -910,33 +910,38 @@ std::unique_ptr<TopoDS_Shape> split_solid_with_projected_edges(const TopoDS_Shap
     try {
         gp_Dir direction(dx, dy, dz);
 
-        // Project every tool edge onto the solid's surfaces along the given
-        // direction. BRepProj_Projection yields one wire per hit region; a
-        // single edge can land on several faces (e.g. front and back of the
-        // solid), and the splitter wants all of them.
-        TopoDS_Compound projected;
-        BRep_Builder builder;
-        builder.MakeCompound(projected);
-        bool any_projected = false;
+        // A projected polygon must reach the splitter as a connected wire. Independent
+        // line segments can otherwise return the original solid as a successful split.
+        Handle(TopTools_HSequenceOfShape) edges = new TopTools_HSequenceOfShape();
         for (TopExp_Explorer ex(tool_edges, TopAbs_EDGE); ex.More(); ex.Next()) {
-            BRepProj_Projection projector(TopoDS::Edge(ex.Current()), solid, direction);
-            for (; projector.More(); projector.Next()) {
-                const TopoDS_Wire& wire = projector.Current();
-                if (!wire.IsNull()) {
-                    builder.Add(projected, wire);
-                    any_projected = true;
-                }
-            }
+            edges->Append(ex.Current());
         }
-        if (!any_projected) return nullptr;
+        Handle(TopTools_HSequenceOfShape) wires;
+        ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, Precision::Confusion(), false, wires);
+        if (wires.IsNull()) return nullptr;
 
         BOPAlgo_Splitter splitter;
         splitter.AddArgument(solid);
-        splitter.AddTool(projected);
+        bool hit = false;
+        for (int i = 1; i <= wires->Length(); ++i) {
+            BRepProj_Projection projector(wires->Value(i), solid, direction);
+            for (; projector.More(); projector.Next()) {
+                const TopoDS_Wire& wire = projector.Current();
+                if (!wire.IsNull()) {
+                    splitter.AddTool(wire);
+                    hit = true;
+                }
+            }
+        }
+        if (!hit) return nullptr;
         splitter.Perform();
         if (splitter.HasErrors()) return nullptr;
         const TopoDS_Shape& result = splitter.Shape();
         if (result.IsNull()) return nullptr;
+        TopTools_IndexedMapOfShape before, after;
+        TopExp::MapShapes(solid, TopAbs_FACE, before);
+        TopExp::MapShapes(result, TopAbs_FACE, after);
+        if (after.Extent() <= before.Extent()) return nullptr;
 
         // Deep-copy so the result shares no geometry handles with the
         // operator object or inputs (same rule as the boolean builders).

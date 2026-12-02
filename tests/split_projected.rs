@@ -51,3 +51,21 @@ fn project_box_edges_to_plane() {
 		}
 	}
 }
+
+#[test]
+fn nested_rectangular_wires_split_both_caps_and_open_stubs_do_not_claim_success() {
+	let stock = Solid::cube(DVec3::new(-4., -3., 0.), DVec3::new(4., 3., 4.));
+	let mut edges = Vec::new();
+	for (x, y) in [(2., 1.5), (0.5, 0.5)] {
+		let p = [[-x, -y], [x, -y], [x, y], [-x, y]].map(|[a, b]| DVec3::new(a, b, 0.));
+		for (i, j) in [(0, 1), (3, 2), (1, 2), (0, 3)] {
+			edges.push(Edge::line(p[i], p[j]).unwrap());
+		}
+	}
+	assert!(stock.split_with_projected_edges(&edges[..1], DVec3::Z).is_err());
+	let split = stock.split_with_projected_edges(&edges, DVec3::Z).unwrap();
+	assert_eq!(split.len(), 1);
+	assert_eq!(split[0].iter_face().count(), 10);
+	assert!((split[0].volume() - 192.).abs() < 1e-8);
+	assert!((split[0].area() - 208.).abs() < 1e-8);
+}
